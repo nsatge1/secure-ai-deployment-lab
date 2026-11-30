@@ -71,6 +71,31 @@ services:
       start_period: 10s
     restart: unless-stopped
 
+  ingest:
+    build: ./api
+    image: secure-ai-lab/api:local
+    # Not started by "make up": only by "make ingest".
+    profiles: ["tools"]
+    command: ["python", "-m", "app.ingest"]
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      EMBED_MODEL: ${EMBED_MODEL:-nomic-embed-text}
+      DB_NAME: ${POSTGRES_DB:?POSTGRES_DB is missing in .env}
+      # The write role. The API service will use rag_reader.
+      DB_USER: rag_ingest
+      DB_PASSWORD: ${DB_INGEST_PASSWORD:?DB_INGEST_PASSWORD is missing in .env}
+    volumes:
+      # Read-only: the ingestion reads the documents, it can never change them.
+      - ./data/fake-docs:/data/docs:ro
+    # Only the internal network: database and Ollama, no Internet.
+    networks:
+      - backend
+    depends_on:
+      db:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
+
   models-pull:
     build: ./ollama
     image: secure-ai-lab/ollama:local

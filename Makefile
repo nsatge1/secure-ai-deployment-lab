@@ -1,7 +1,7 @@
 # Entry point for every task in the lab. Run `make` or `make help` to list targets.
 
 .DEFAULT_GOAL := help
-.PHONY: help env hooks scan-secrets check-env lock models up down ps logs db-shell clean
+.PHONY: help env hooks scan-secrets check-env lock models ingest up down ps logs db-shell clean
 
 help: ## List available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -33,6 +33,9 @@ lock: ## Pin API dependencies with exact versions and hashes (requires uv)
 
 models: check-env ## Download the models (the only step with Internet access)
 	docker compose --profile tools run --rm --build models-pull
+
+ingest: check-env ## Chunk, embed and store the documents of data/fake-docs (rag_ingest role)
+	docker compose --profile tools run --rm --build ingest
 
 up: check-env ## Build if needed, start the stack and wait until services are healthy
 	docker compose up -d --build --wait

@@ -16,7 +16,8 @@ will be shown to the LLM and can influence every answer.
    boundaries when possible.** Small enough for one topic per chunk, large enough to keep
    context. These values are a starting point, to be tuned by testing.
 2. **One embedding model for documents and questions:** `nomic-embed-text`, served by the
-   isolated Ollama. Changing the model requires a full re-ingestion. No text leaves the machine.
+   isolated Ollama, with its task prefixes (see "Verified"). Changing the model requires a full
+   re-ingestion. No text leaves the machine.
 3. **No vector index.** With a few dozen chunks, an exact scan is instant and gives exact
    results. An HNSW index becomes useful only with tens of thousands of chunks.
 4. **Only `.md` and `.txt` files, with a maximum file size.** No PDF or Office parsing in
@@ -52,8 +53,7 @@ It is mitigated at answer time (step 6), and the demonstration is documented in 
 
 - The output size of `nomic-embed-text` is 768 (measured through the Ollama `/api/embed` route),
   which fixes `vector(768)` in the schema.
-
-## To verify
-
-- Whether `nomic-embed-text` expects task prefixes (`search_document:`, `search_query:`),
-  on its Ollama model page.
+- `nomic-embed-text` expects task prefixes (model card `nomic-ai/nomic-embed-text-v1.5` on
+  Hugging Face): `search_document: ` before each chunk at ingestion, `search_query: ` before
+  each question at answer time. Without them the model still returns vectors, but retrieval
+  is less accurate. The prefixes are settings, so a different model can use different ones.

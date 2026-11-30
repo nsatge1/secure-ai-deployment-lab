@@ -3,3 +3,7 @@
 fastapi
 uvicorn
 pydantic-settings
+# HTTP client to call the local Ollama.
+httpx
+# PostgreSQL driver. [binary] ships a precompiled libpq: no compiler needed in the image.
+psycopg[binary]
