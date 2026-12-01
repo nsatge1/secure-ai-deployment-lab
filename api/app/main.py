@@ -1,5 +1,6 @@
 """Entry point of the RAG API."""
 
+import hmac
 import logging
 import re
 import threading
@@ -8,12 +9,12 @@ import uuid
 
 import httpx
 import psycopg
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.config import get_settings
+from app.config import get_api_key, get_settings
 from app.log_config import setup_logging
 from app.prompt import build_messages
 from app.rag import generate, retrieve
@@ -21,6 +22,9 @@ from app.rag import generate, retrieve
 settings = get_settings()
 setup_logging(settings.log_level)
 logger = logging.getLogger("app")
+
+# Read at startup: without a valid API key, the API does not start (fail closed).
+_api_key = get_api_key()
 
 # Interactive docs and the OpenAPI schema are disabled: they would map the whole API for an attacker.
 app = FastAPI(title="Secure RAG API", docs_url=None, redoc_url=None, openapi_url=None)
@@ -53,6 +57,15 @@ class Source(BaseModel):
 class AskResponse(BaseModel):
     answer: str
     sources: list[Source]
+
+
+def require_api_key(x_api_key: str = Header(default="")) -> None:
+    """Check the X-API-Key header: through /auth for Nginx, and again on /ask (defense in depth)."""
+    # compare_digest takes the same time wherever the first wrong character is: no timing attack.
+    if not hmac.compare_digest(x_api_key.encode(), _api_key.get_secret_value().encode()):
+        # Never the submitted value: a typo of the real key would end up in the logs.
+        logger.warning("auth_failed")
+        raise HTTPException(status_code=401, detail="Missing or invalid API key.")
 
 
 @app.middleware("http")
@@ -96,7 +109,13 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.post("/ask", response_model=AskResponse)
+@app.get("/auth", status_code=204, dependencies=[Depends(require_api_key)])
+def auth() -> Response:
+    """Called by Nginx (auth_request) before every /ask: 204 = allowed, 401 = refused."""
+    return Response(status_code=204)
+
+
+@app.post("/ask", response_model=AskResponse, dependencies=[Depends(require_api_key)])
 def ask(body: AskRequest) -> AskResponse:
     if not _generation_slots.acquire(blocking=False):
         raise HTTPException(status_code=503, detail="The assistant is busy, try again later.")

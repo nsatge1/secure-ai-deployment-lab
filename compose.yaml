@@ -67,6 +67,8 @@ services:
       # The read-only role: a compromised API cannot modify or poison the knowledge base.
       DB_USER: rag_reader
       DB_PASSWORD: ${DB_READER_PASSWORD:?DB_READER_PASSWORD is missing in .env}
+      # Checked by /auth (called by Nginx) and again by /ask. Never given to the ingestion.
+      API_KEY: ${API_KEY:?API_KEY is missing in .env}
     depends_on:
       db:
         condition: service_healthy
@@ -84,6 +86,33 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
+    restart: unless-stopped
+
+  nginx:
+    # VERIFY: tag on Docker Hub. Non-root variant of the official image (uid 101). Pinned by digest in step 8.
+    image: nginxinc/nginx-unprivileged:1.30.6-alpine
+    ports:
+      # Only on the Mac's loopback interface: never reachable from the local network.
+      - "127.0.0.1:443:8443"
+    volumes:
+      # Replaces the image's default site. Read-only, like the certificate.
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/certs:/etc/nginx/certs:ro
+    # "edge": published to the host. "app": reaches the API. Never "backend".
+    networks:
+      - edge
+      - app
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      # VERIFY: curl is present in the alpine image. Checks the certificate, no "-k".
+      test: ["CMD", "curl", "--fail", "--silent", "--cacert", "/etc/nginx/certs/cert.pem",
+             "--resolve", "localhost:8443:127.0.0.1", "https://localhost:8443/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
     restart: unless-stopped
 
   ingest:
@@ -130,7 +159,9 @@ services:
       - models-pull
 
 networks:
-  # Internal network between Nginx (step 7) and the API. No route to the Internet.
+  # Nginx only. Not "internal": an internal network cannot publish a port to the host.
+  edge: {}
+  # Internal network between Nginx and the API. No route to the Internet.
   app:
     internal: true
   # Internal network: no route to the Internet. API, database and Ollama share it.

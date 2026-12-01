@@ -71,7 +71,25 @@ class IngestSettings(BaseSettings):
         return self
 
 
+class AuthSettings(BaseSettings):
+    """Read from API_KEY. Used only by the API service: the ingestion never receives it."""
+
+    model_config = SettingsConfigDict(extra="ignore")
+
+    api_key: SecretStr
+
+
 @lru_cache
 def get_settings() -> Settings:
     """Read and validate the shared settings once, then reuse them."""
     return Settings()
+
+
+@lru_cache
+def get_api_key() -> SecretStr:
+    """Read the API key once. A short key can be guessed, so the API refuses to start."""
+    key = AuthSettings().api_key
+    # Checked here, not with a pydantic validator: its error message would print the rejected value.
+    if len(key.get_secret_value()) < 32:
+        raise RuntimeError("API_KEY must be at least 32 characters long")
+    return key
