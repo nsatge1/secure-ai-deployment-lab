@@ -12,7 +12,7 @@ import psycopg
 
 from app.chunking import chunk_text
 from app.config import IngestSettings, get_settings
-from app.db import connect
+from app.db import connect, to_vector
 from app.embeddings import embed
 from app.log_config import setup_logging
 
@@ -46,11 +46,6 @@ def title_of(text: str, fallback: str) -> str:
         if line.startswith("# "):
             return line[2:].strip()
     return fallback
-
-
-def to_vector(values: list[float]) -> str:
-    """pgvector text format: [0.1,0.2,...]."""
-    return "[" + ",".join(str(v) for v in values) + "]"
 
 
 def ingest_file(conn: psycopg.Connection, path: Path, settings: IngestSettings) -> None:

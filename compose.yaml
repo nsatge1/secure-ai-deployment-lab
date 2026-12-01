@@ -37,6 +37,10 @@ services:
   ollama:
     build: ./ollama
     image: secure-ai-lab/ollama:local
+    environment:
+      # VERIFY in the Ollama docs: keep the models loaded in memory between questions.
+      # Default is a few minutes: after that, the next question pays the loading time again.
+      OLLAMA_KEEP_ALIVE: 30m
     volumes:
       # Read-only: the running model server cannot alter or replace the models.
       - ollama-models:/models:ro
@@ -57,6 +61,17 @@ services:
     image: secure-ai-lab/api:local
     environment:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      CHAT_MODEL: ${CHAT_MODEL:-llama3.2:3b}
+      EMBED_MODEL: ${EMBED_MODEL:-nomic-embed-text}
+      DB_NAME: ${POSTGRES_DB:?POSTGRES_DB is missing in .env}
+      # The read-only role: a compromised API cannot modify or poison the knowledge base.
+      DB_USER: rag_reader
+      DB_PASSWORD: ${DB_READER_PASSWORD:?DB_READER_PASSWORD is missing in .env}
+    depends_on:
+      db:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
     # "app": reached by Nginx (step 7). "backend": reaches the database and Ollama.
     # No "ports:" section: the API is never exposed directly.
     networks:

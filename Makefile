@@ -1,7 +1,7 @@
 # Entry point for every task in the lab. Run `make` or `make help` to list targets.
 
 .DEFAULT_GOAL := help
-.PHONY: help env hooks scan-secrets check-env lock models ingest up down ps logs db-shell clean
+.PHONY: help env hooks scan-secrets check-env lock models ingest ask up down ps logs db-shell clean
 
 help: ## List available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -36,6 +36,12 @@ models: check-env ## Download the models (the only step with Internet access)
 
 ingest: check-env ## Chunk, embed and store the documents of data/fake-docs (rag_ingest role)
 	docker compose --profile tools run --rm --build ingest
+
+ask: ## Ask a question from inside the API container, until Nginx exists: make ask Q="..."
+	@docker compose exec api python -c "import json, sys, urllib.request as u; \
+		r = u.urlopen(u.Request('http://127.0.0.1:8000/ask', data=json.dumps({'question': sys.argv[1]}).encode(), \
+		headers={'Content-Type': 'application/json'}), timeout=600); \
+		print(json.dumps(json.load(r), indent=2, ensure_ascii=False))" "$(Q)"
 
 up: check-env ## Build if needed, start the stack and wait until services are healthy
 	docker compose up -d --build --wait

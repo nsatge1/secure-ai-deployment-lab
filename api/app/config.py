@@ -26,6 +26,21 @@ class Settings(BaseSettings):
     embed_doc_prefix: str = "search_document: "
     embed_query_prefix: str = "search_query: "
 
+    chat_model: str = "llama3.2:3b"
+
+    # /ask limits (OWASP LLM10: Unbounded Consumption).
+    ask_max_question_chars: int = Field(default=500, gt=0)
+    ask_top_k: int = Field(default=4, gt=0, le=10)
+    # Cosine distance above which a chunk is unrelated to the question. A coarse filter:
+    # measured on step 6 (English questions <= 0.379; off-topic and French questions >= 0.477).
+    ask_max_distance: float = Field(default=0.43, gt=0, le=2)
+    ask_max_answer_tokens: int = Field(default=300, gt=0)
+    ask_max_concurrent: int = Field(default=1, gt=0)
+    # Context window given to the model (prompt + answer). Smaller = faster and less memory.
+    ask_context_tokens: int = Field(default=2048, ge=512)
+    # CPU-only generation is slow: generous, but never infinite.
+    ask_timeout_seconds: float = Field(default=300, gt=0)
+
 
 class DatabaseSettings(BaseSettings):
     """Read from DB_* variables. Each service gets its own role: rag_reader or rag_ingest."""

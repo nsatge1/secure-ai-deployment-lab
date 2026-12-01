@@ -17,3 +17,8 @@ def connect() -> psycopg.Connection:
         # `with conn.transaction():` block, which is all-or-nothing.
         autocommit=True,
     )
+
+
+def to_vector(values: list[float]) -> str:
+    """pgvector text format: [0.1,0.2,...]."""
+    return "[" + ",".join(str(v) for v in values) + "]"
